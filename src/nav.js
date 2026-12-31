@@ -31,7 +31,7 @@ function tekst(s) {
 }
 export async function route(from, to, h) {
   const b = Math.round(((h * 180 / Math.PI) % 360 + 360) % 360), u = br => `https://router.project-osrm.org/route/v1/driving/${from.map(v => v.toFixed(6))};${to.map(v => v.toFixed(6))}?overview=full&geometries=geojson&steps=true${br ? `&bearings=${b},75;` : ''}`;
-  let r = await fetch(u(true)), j = await r.json().catch(() => ({})); if (j.code !== 'Ok') { r = await fetch(u(false)); j = await r.json().catch(() => ({})); } if (j.code !== 'Ok') throw Error('Geen route gevonden');
+  const T = () => ({ signal: AbortSignal.timeout(12000) }); let r = await fetch(u(true), T()), j = await r.json().catch(() => ({})); if (j.code !== 'Ok') { r = await fetch(u(false), T()); j = await r.json().catch(() => ({})); } if (j.code !== 'Ok') throw Error('Geen route gevonden');
   const q = j.routes[0], co = q.geometry.coordinates, pts = []; for (const c of co) { const [x, z] = toXZ(...c), l = pts.at(-1); if (!l || Math.hypot(l.x - x, l.z - z) > .15) pts.push({ x, z }); } let d = 0; pts.forEach((p, i) => { if (i) d += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z); p.d = d; });
   const st = []; let k = 0; for (const s of q.legs[0].steps) { const [x, z] = toXZ(...s.maneuver.location); let best = 1e9, bi = k; for (let i = k; i < pts.length; i++) { const e = Math.hypot(pts[i].x - x, pts[i].z - z); if (e < best) { best = e; bi = i; } if (best < 3 && pts[i].d - pts[bi].d > 60) break; } k = bi; const t = s.maneuver.type === 'arrive' ? ['vlag', 'Bestemming bereikt'] : tekst(s); if (t) st.push({ at: pts[bi].d, ic: t[0], t: t[1], k: stemKey(t[1], s.maneuver.exit), said: 0 }); }
   return { pts, len: d, dur: q.duration, st, ll: co, i: 0, d: 0, off: 0, to };

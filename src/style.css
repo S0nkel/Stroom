@@ -69,3 +69,4 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .in #kp{display:none}
 
 .srch{white-space:nowrap;overflow:hidden}#kp{flex-wrap:nowrap}#kp button{flex:0 1 86px;min-width:0}@media(max-width:1000px){.rijden #navtop{width:min(380px,calc(50vw - 170px))}#kp button{font-size:12px}}
+.touch #vbtn{flex-wrap:nowrap}.touch #pkb:not([hidden])~#mlb{font-size:0;gap:0;width:48px;padding:0}.touch #pkb:not([hidden])~#mlb svg{flex:none}
