@@ -25,20 +25,8 @@ const DAK = [0x98604d, 0x86564a, 0x4f5257, 0x5b5d62, 0x44474c, 0x9d6a56];
 
 // ---------- hoogtekaart ----------
 const GN = 64, GS = TILE / GN, GM = 14, GW = GN + 2 * GM + 1; // rooster van 24 m met rand rond de tegel
-const dems = new Map();
-function dem(px, py) { // z12-tegel uit de open hoogtekaart
-  const k = px + '/' + py; if (!dems.has(k)) dems.set(k, (async () => {
-    for (let i = 0; i < 3; i++) try {
-      const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${px}/${py}.png`); if (!r.ok) throw Error(r.status);
-      const bm = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0);
-      const d = g.getImageData(0, 0, 256, 256).data, o = new Float32Array(65536); for (let j = 0; j < 65536; j++) o[j] = d[j * 4] * 256 + d[j * 4 + 1] + d[j * 4 + 2] / 256 - 32768; return o;
-    } catch { await new Promise(r => setTimeout(r, 500)); }
-    dems.delete(k); return null;
-  })()); if (dems.size > 30) dems.delete(dems.keys().next().value); return dems.get(k);
-}
-async function heights(tx, ty) { // knopen vallen op de pixelhoeken; 4×4-gewogen gemiddelde haalt de ruis weg
-  const X0 = tx * 64 - GM - 2, Y0 = ty * 64 - GM - 2, n = GW + 4, T = {}; const jobs = [];
-  for (let a = X0 >> 8; a <= (X0 + n) >> 8; a++) for (let b = Y0 >> 8; b <= (Y0 + n) >> 8; b++) jobs.push(dem(a, b).then(o => T[a + '/' + b] = o)); await Promise.all(jobs);
+function heights(tx, ty, T) { // knopen vallen op de pixelhoeken; 4×4-gewogen gemiddelde haalt de ruis weg
+  const X0 = tx * 64 - GM - 2, Y0 = ty * 64 - GM - 2, n = GW + 4;
   const at = (x, y) => { const o = T[(x >> 8) + '/' + (y >> 8)]; return o ? Math.max(-3, o[(x & 255) + (y & 255) * 256]) : 0; }, w = [1, 3, 3, 1], o = new Float32Array(GW * GW);
   for (let j = 0; j < GW; j++) for (let i = 0; i < GW; i++) { let s = 0; for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) s += w[a] * w[b] * at(X0 + i + a, Y0 + j + b); o[i + j * GW] = s / 64; } return o;
 }
@@ -186,8 +174,9 @@ function grade(ways) { // ways: r in tegelpixels (kan buiten de tegel vallen)
   const top = B.reduce((m, e) => Math.max(m, e.w.br), 0), up = new Set();
   for (let l = 1; l <= top; l++) {
     for (const e of B) if (e.w.br === l) for (const n of [e.a, e.b]) if (n.r < .5 && n.r >= 0) { n.r = Math.max(n.r, e.w.rank === -1 ? 0 : .5); up.add(n); }
+    for (let ronde = 0; ronde < 3; ronde++) {
     for (let it = 0; it < 3; it++) for (const c of cross) if (c.e.w.br === l) { const y = (c.o.a.h + c.o.a.r) * (1 - c.u) + (c.o.b.h + c.o.b.r) * c.u + (c.o.w.water || (c.o.w.rank === -1 ? 3.2 : c.o.w.rail ? 6.6 : c.o.w.rank < 3 ? 4.6 : 5.9)), d = (c.e.a.h + c.e.a.r) * (1 - c.t) + (c.e.b.h + c.e.b.r) * c.t, m = y - d; if (m > 0) { const k = m / Math.max(.5, (1 - c.t) ** 2 + c.t ** 2) / 1; c.e.a.r += k * (1 - c.t); c.e.b.r += k * c.t; up.add(c.e.a); up.add(c.e.b); } }
-    const q = [...up]; while (q.length) { const n = q.shift(); for (const e of [...n.e, ...(n.p || [])]) { if (e.w.tun) continue; const m = e.a === n ? e.b : e.a, s = e.w.rail ? .03 : e.w.rank === -1 ? .09 : e.w.rank > 7 && !e.w.ramp ? .04 : .06, k = n.r - s * e.len; if (k > .15 && k > m.r + .02 && !m.pin && m.r >= 0) { m.r = k; up.add(m); q.push(m); } } }
+    const q = [...up]; while (q.length) { const n = q.shift(); for (const e of [...n.e, ...(n.p || [])]) { if (e.w.tun) continue; const m = e.a === n ? e.b : e.a, s = e.w.rail ? .03 : e.w.rank === -1 ? .09 : e.w.rank > 7 && !e.w.ramp ? .04 : .06, k = n.r - (m.pin ? .1 : s) * e.len; if (k > .15 && k > m.r + .02 && m.r >= 0) { m.r = k; up.add(m); q.push(m); } } } }
   }
 }
 
@@ -223,9 +212,9 @@ function opkuis(ways, rotondes) {
       else if (len < (w.rank > 3 ? 16 : 11)) w.weg = 1; } }
 }
 
-async function build(tx, ty, pts8, store) {
+async function build(tx, ty, pts8, store, dem) {
   const T9 = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => get(tx + i % 3 - 1, ty + (i / 3 | 0) - 1).catch(e => { if (i === 4) throw e; return { L: {}, ways: [], dens: new Uint16Array(256) }; })));
-  HG = await heights(tx, ty); const hg = HG, L = T9[4].L;
+  HG = heights(tx, ty, dem); const hg = HG, L = T9[4].L;
   const each = (name, f) => { const l = L[name]; if (l) for (let i = 0; i < l.length; i++) f(l.feature(i)); };
   const urban = (x, z) => { let n = 0; const cx = Math.floor(x / TILE * 16), cz = Math.floor(z / TILE * 16); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const X = cx + a + 16, Y = cz + b + 16; if (X < 0 || Y < 0 || X > 47 || Y > 47) continue; n += T9[(X >> 4) + 3 * (Y >> 4)].dens[(X & 15) + 16 * (Y & 15)]; } return n >= 14 ? n > 95 ? 2 : 1 : 0; };
   const P = pts8 || []; // [soort, x, z, waarde] in meter t.o.v. de tegel
@@ -404,5 +393,5 @@ const store = new Map(); let rij = Promise.resolve();
 onmessage = ({ data: q }) => { rij = rij.then(async () => {
   const { id, tx, ty } = q; try {
     if (q.img) { const d = store.get(id); if (!d) return postMessage({ id, img: 1, err: 'weg' }); const r = await beeld(tx, ty, d, q.z, q.foto); return postMessage({ id, img: 1, z: q.z, ...r }, [r.bm]); }
-    URL.t = q.url; const o = await build(tx, ty, q.pts, store), tr = []; const walk = v => { if (ArrayBuffer.isView(v)) tr.push(v.buffer); else if (v && typeof v === 'object' && v !== o.lines && v !== o.names && v !== o.rings) Object.values(v).forEach(walk); }; walk(o); postMessage({ id, o }, tr);
+    URL.t = q.url; const o = await build(tx, ty, q.pts, store, q.dem), tr = []; const walk = v => { if (ArrayBuffer.isView(v)) tr.push(v.buffer); else if (v && typeof v === 'object' && v !== o.lines && v !== o.names && v !== o.rings) Object.values(v).forEach(walk); }; walk(o); postMessage({ id, o }, tr);
   } catch (e) { postMessage({ id, img: q.img, err: String(e && e.stack || e) }); } }); };

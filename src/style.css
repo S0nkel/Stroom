@@ -67,3 +67,5 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 @media(max-height:520px){.touch #kp,.touch.rijden #kp{bottom:auto;top:150px;left:50%;transform:translateX(-50%);width:min(420px,60%)}.touch #kp button{height:44px}.touch.rijden #map{top:112px;width:150px;height:96px}}
 #vbtn{pointer-events:none}#vbtn>*{pointer-events:auto}@media(max-height:520px){.touch #kp{width:calc(100% - 24px)}.touch.rijden #kp{width:min(420px,60%)}.touch #vbtn{gap:6px}.touch #vbtn .rb{height:42px;padding:0 9px;font-size:13px}}
 .in #kp{display:none}
+
+.srch{white-space:nowrap;overflow:hidden}#kp{flex-wrap:nowrap}#kp button{flex:0 1 86px;min-width:0}@media(max-width:1000px){.rijden #navtop{width:min(380px,calc(50vw - 170px))}#kp button{font-size:12px}}

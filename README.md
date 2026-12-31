@@ -29,4 +29,4 @@ npm run build
 
 ## Gegevens
 
-Kaart, limieten, rijstroken, borden, flitspalen, trajectcontroles, parkings en tankstations komen van [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL). Ze zijn niet volledig en alleen bedoeld voor dit spel, niet om echt mee te rijden. Kaarttegels: OpenFreeMap. Routes: OSRM. Zoeken: Photon en Nominatim. Weer: Open-Meteo.
+Kaart, limieten, rijstroken, borden, flitspalen, trajectcontroles, parkings en tankstations komen van [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL). Ze zijn niet volledig en alleen bedoeld voor dit spel, niet om echt mee te rijden. Hoogtes: Terrain Tiles op AWS (onder meer SRTM en EU-DEM). Kaarttegels: OpenFreeMap. Routes: OSRM. Zoeken: Photon en Nominatim. Weer: Open-Meteo.
