@@ -1,0 +1,25 @@
+{
+  "name": "stroom",
+  "version": "1.0.0",
+  "description": "Rijden door België in een elektrische auto",
+  "main": "build.mjs",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.1",
+    "@mapbox/vector-tile": "^2.0.5",
+    "clipper-lib": "^6.4.2",
+    "earcut": "^3.3.0",
+    "esbuild": "^0.28.2",
+    "maplibre-gl": "^5.24.2",
+    "pbf": "^4.0.2",
+    "three": "^0.188.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "private": true
+}

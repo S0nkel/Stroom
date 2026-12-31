@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="nl-BE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Stroom: rijden door België</title><meta name="description" content="Rij in een elektrische auto over de echte kaart van België, met autopiloot, navigatie en verkeer."><meta name="theme-color" content="#101417"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2312343f'/%3E%3Cpath d='M6 20c5 0 5-8 10-8s5 8 10 8' stroke='%23ffc93c' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"><style>/*CSS*/</style></head><body>
+<div id="app" class="split">
+ <section id="rij"><canvas id="gl"></canvas><div id="shade"></div>
+  <header id="top"><div id="gear" role="group" aria-label="Versnelling"><button data-g="P">P</button><button data-g="R">R</button><button data-g="N">N</button><button data-g="D">D</button></div>
+   <div id="spd"><b id="kmh">0</b><span>km/u</span></div>
+   <div id="sig"><i id="bl" class="bk"></i><div id="lim" title="Geschatte limiet op basis van wegtype en gewest"><b>50</b></div><button id="set" hidden aria-label="Ingestelde snelheid"><b>50</b><span>max</span></button><i id="br" class="bk r"></i></div></header>
+  <div id="stat"><div id="pw"><i></i></div></div><div id="flits"></div><div id="mid"><div id="why" hidden></div><div id="ktr" class="kt" hidden></div><div id="kal" class="kt" hidden></div><div id="kvr" class="kt" hidden></div><div id="kpark" class="kt" hidden></div></div><div id="kp" hidden></div>
+  <svg id="guide" viewBox="0 0 400 300" preserveAspectRatio="none" hidden><path d="M60 300L150 130H250L340 300" fill="none" stroke="#ffc93c" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="M96 232H304M122 183H278" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M150 130H250" stroke="#e4572e" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
+  <div id="vbtn"></div><div id="msg" role="status"></div><div id="keys"></div>
+  <div id="touch"><div id="wheel"><i></i></div><button id="brk">Rem</button><button id="gas">Gas</button></div>
+ </section>
+ <section id="map"><div id="mapc"></div><div id="navtop"></div><div id="mbtn"></div><div id="trip" hidden></div><div id="loc"></div><div id="menu" hidden></div></section>
+ <aside id="panel" hidden></aside>
+ <nav id="dock"></nav>
+</div><script>/*JS*/</script></body></html>
