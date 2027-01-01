@@ -3,6 +3,7 @@ import PbfReader from 'pbf';
 import { VectorTile } from '@mapbox/vector-tile';
 import earcut from 'earcut';
 import CL from 'clipper-lib';
+import { bouw, pak } from './bouw.js';
 import { TILE, EXT, Q, clamp } from './geo.js';
 
 const lin = h => [16, 8, 0].map(s => Math.round(255 * (((h >> s) & 255) / 255) ** 2.2));
@@ -212,11 +213,11 @@ function opkuis(ways, rotondes) {
       else if (len < (w.rank > 3 ? 16 : 11)) w.weg = 1; } }
 }
 
-async function build(tx, ty, pts8, store, dem) {
+async function build(tx, ty, pts8, store, dem, huis) {
   const T9 = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => get(tx + i % 3 - 1, ty + (i / 3 | 0) - 1).catch(e => { if (i === 4) throw e; return { L: {}, ways: [], dens: new Uint16Array(256) }; })));
   HG = heights(tx, ty, dem); const hg = HG, L = T9[4].L;
   const each = (name, f) => { const l = L[name]; if (l) for (let i = 0; i < l.length; i++) f(l.feature(i)); };
-  const urban = (x, z) => { let n = 0; const cx = Math.floor(x / TILE * 16), cz = Math.floor(z / TILE * 16); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const X = cx + a + 16, Y = cz + b + 16; if (X < 0 || Y < 0 || X > 47 || Y > 47) continue; n += T9[(X >> 4) + 3 * (Y >> 4)].dens[(X & 15) + 16 * (Y & 15)]; } return n >= 14 ? n > 95 ? 2 : 1 : 0; };
+  const urban = (x, z) => { let n = 0; const cx = Math.floor(x / TILE * 16), cz = Math.floor(z / TILE * 16); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const X = cx + a + 16, Y = cz + b + 16; if (X < 0 || Y < 0 || X > 47 || Y > 47) continue; n += T9[(X >> 4) + 3 * (Y >> 4)].dens[(X & 15) + 16 * (Y & 15)]; } return n >= 14 ? n > 230 ? 3 : n > 95 ? 2 : 1 : 0; };
   const P = pts8 || []; // [soort, x, z, waarde] in meter t.o.v. de tegel
   const rotondes = P.filter(p => p[0] === 8).map(p => [8, p[1], p[2], p[3] / 4]);
 
@@ -252,44 +253,13 @@ async function build(tx, ty, pts8, store, dem) {
   each('landuse', f => { if (f.type === 3 && /retail|commercial/.test(f.properties.class)) for (const p of polys(f.loadGeometry())) shops.push(p[0]); });
   const indus = []; each('landuse', f => { if (f.type === 3 && /industrial/.test(f.properties.class)) for (const p of polys(f.loadGeometry())) indus.push(p[0]); });
   const pip = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i].y > y) !== (r[j].y > y) && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) c = !c; return c; };
-  const tanks = P.filter(p => p[0] === 13); each('building', f => {
-    const pr = f.properties; if (f.type !== 3 || pr.hide_3d) return;
-    for (const poly of polys(f.loadGeometry())) {
-      let r = poly[0].slice(0, -1), cx = 0, cy = 0; for (const p of r) { cx += p.x; cy += p.y; } cx /= r.length; cy /= r.length; if (cx < 0 || cy < 0 || cx >= EXT || cy >= EXT) continue;
-      const A = Math.abs(area(poly[0])) * Q * Q; if (A < 8) continue; if (A < 900 && tanks.some(t => Math.hypot(t[1] - cx * Q, t[2] - cy * Q) < 13 || pip(poly[0], t[1] / Q, t[2] / Q))) continue;
-      const seed = 1 + Math.floor(rnd((tx % 97) * 4096 + cx + cy * 1.37) * 900), h0 = +pr.render_height || 5, min = +pr.render_min_height || 0, X = cx * Q, Zz = cy * Q, ch = chunks[Math.min(3, X / TILE * 4 | 0) + 4 * Math.min(3, Zz / TILE * 4 | 0)];
-      let pts = r.map(p => [p.x * Q, p.y * Q]); if (area(poly[0]) > 0) pts.reverse(); rings.push(pts.flat());
-      const ub = urban(X, Zz), hs = pts.map(p => H(p[0], p[1])), lo = Math.min(...hs), hi = Math.max(...hs), y = min ? H(X, Zz) : lo + Math.min(1.2, (hi - lo) * .6), y0 = min || lo - y - 1.2;
-      let h = h0 <= 5 ? (A < 35 ? 2.7 : ub === 2 ? 8.6 + rnd(seed) * 3 : 5.7 + rnd(seed) * 1.4) : h0; const ind = indus.some(q => pip(q, cx, cy)), loods = A > 500 && h < 15 && (ind || (A > 1100 && h0 <= 5 && ub < 2)), house = !loods && (h < 14.5 || (ub && h < 27 && rnd(seed + 21) < .8)), shed = A < 35 && h < 4;
-      if (loods && h0 <= 5) h = 7 + rnd(seed) * 2; const zin = shops.some(q => pip(q, cx, cy)); const col = lin(loods ? [0xb9bcbd, 0x8f969b, 0xc7c4bb, 0x7f8a92][seed % 4] : house ? GEVEL[seed % GEVEL.length] : HOOG[seed % HOOG.length]);
-      // straatkant: muur die naar een weg kijkt
-      const soort = (p, q) => { if (shed) return 6; if (loods) return 5; if (!house) return 4; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 2.6) return 1; const nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l, mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2; for (const k of [3, 8, 14]) { const e = dicht(mx + nx * k, mz + nz * k); if (e && e.s < 3) return l > 4 && ((zin && rnd(seed + 5) < .75) || (ub === 2 && e.w.rank > 4 && rnd(seed + 5) < .5)) ? 3 : 2; } return 1; };
-      const o = A > 24 && A < 460 && (house || shed) && !min ? obb([...pts, pts[0]]) : null;
-      if (o && A / o.A > .78 && Math.min(o.b - o.a, o.d - o.c) < 16 && !(shed && seed % 3)) {
-        let { ux, uz, a, b, c, d } = o; const U = (u, v) => [u * ux - v * uz, u * uz + v * ux]; let along = b - a >= d - c; const asp = Math.max(b - a, d - c) / Math.min(b - a, d - c); if (asp > 1.3 && A < 130 && ub) along = !along;
-        let C = along ? [U(a, c), U(b, c), U(b, d), U(a, d)] : [U(b, c), U(b, d), U(a, d), U(a, c)]; const span = along ? d - c : b - a, lang = along ? b - a : d - c, rise = Math.min(span * (.36 + rnd(seed + 2) * .14), shed ? 1.2 : 4.8), roof = lin(DAK[(seed >> 3) % DAK.length]);
-        const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], R1 = mid(C[1], C[2]), R0 = mid(C[3], C[0]), s = Math.sign((C[1][0] - C[0][0]) * (C[2][1] - C[1][1]) - (C[1][1] - C[0][1]) * (C[2][0] - C[1][0])) || 1;
-        for (let i = 0; i < 4; i++) { let p = C[i], q = C[(i + 1) % 4]; if (s > 0) [p, q] = [q, p]; ch.wall(p[0], p[1], q[0], q[1], y, y0, h, col, seed, soort(p, q)); }
-        const wit = lin(seed % 3 ? 0xe4e2dc : 0x3a3d40);
-        for (const [p, q, ra, rb] of [[C[0], C[1], R0, R1], [C[2], C[3], R1, R0]]) {
-          let nx = p[0] - ra[0], nz = p[1] - ra[1]; const l = Math.hypot(nx, nz) || 1, k = Math.hypot(rise, l), hx = nx / l, hz = nz / l, ny = l / k; nx = hx * rise / k; nz = hz * rise / k; const ov = shed ? .15 : .38, dy = ov * rise / l, ex = v => [v[0] + hx * ov, v[1] + hz * ov], A1 = ex(p), S = ex(q), ln = Math.hypot(q[0] - p[0], q[1] - p[1]);
-          ch.quad(ch.v(A1[0], y + h - dy, A1[1], nx, ny, nz, roof, 0, 0, X, Zz, seed, 7), ch.v(S[0], y + h - dy, S[1], nx, ny, nz, roof, ln, 0, X, Zz, seed, 7), ch.v(rb[0], y + h + rise, rb[1], nx, ny, nz, roof, ln, k + ov, X, Zz, seed, 7), ch.v(ra[0], y + h + rise, ra[1], nx, ny, nz, roof, 0, k + ov, X, Zz, seed, 7));
-          if (!shed) { ch.quad(ch.v(A1[0], y + h - dy - .24, A1[1], hx, 0, hz, wit, 0, 0, 0, 0, seed, 0), ch.v(S[0], y + h - dy - .24, S[1], hx, 0, hz, wit, 0, 0, 0, 0, seed, 0), ch.v(S[0], y + h - dy, S[1], hx, 0, hz, wit, 0, 0, 0, 0, seed, 0), ch.v(A1[0], y + h - dy, A1[1], hx, 0, hz, wit, 0, 0, 0, 0, seed, 0)); ch.quad(ch.v(A1[0], y + h - dy - .24, A1[1], 0, -1, 0, wit, 0, 0, 0, 0, seed, 0), ch.v(S[0], y + h - dy - .24, S[1], 0, -1, 0, wit, 0, 0, 0, 0, seed, 0), ch.v(q[0], y + h - .24, q[1], 0, -1, 0, wit, 0, 0, 0, 0, seed, 0), ch.v(p[0], y + h - .24, p[1], 0, -1, 0, wit, 0, 0, 0, 0, seed, 0)); }
-        }
-        for (const [p, q, t] of [[C[1], C[2], R1], [C[3], C[0], R0]]) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, m = mid(C[0], C[2]); let nx = -(q[1] - p[1]) / l, nz = (q[0] - p[0]) / l; if (nx * (t[0] - m[0]) + nz * (t[1] - m[1]) < 0) { nx = -nx; nz = -nz; } ch.i.push(ch.v(p[0], y + h, p[1], nx, 0, nz, col, 0, h, 0, 0, seed, 6), ch.v(q[0], y + h, q[1], nx, 0, nz, col, l, h, 0, 0, seed, 6), ch.v(t[0], y + h + rise, t[1], nx, 0, nz, col, l / 2, h + rise, 0, 0, seed, 6)); }
-        if (!shed && rnd(seed + 9) < .8) { const k = .7 / (lang || 1), e = rnd(seed + 11) < .5 ? k : 1 - k, x = R0[0] + (R1[0] - R0[0]) * e, z = R0[1] + (R1[1] - R0[1]) * e; ch.box(x, z, ux, uz, .34, .5, y + h + rise - .7, y + h + rise + .85, col.map(v => v * .8), 6); }
-        if (!shed && rise > 2.6 && rnd(seed + 14) < .34 && lang > 5) { const sd = rnd(seed + 15) < .5 ? [C[0], C[1]] : [C[2], C[3]], m = mid(...sd), g = mid(R0, R1), k = .55, x = m[0] + (g[0] - m[0]) * k * .72, z = m[1] + (g[1] - m[1]) * k * .72; const al = along; ch.box(x, z, al ? ux : -uz, al ? uz : ux, 1.05, span * .5 * .36, y + h + rise * .3, y + h + rise * .3 + 1.75, wit, 8); }
-      } else {
-        for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; ch.wall(p[0], p[1], q[0], q[1], y, y0, h + (house || loods ? .35 : .9), col, seed, soort(p, q)); }
-        const hol = poly.slice(1).map(g => g.slice(0, -1).map(p => [p.x * Q, p.y * Q])); for (const g of hol) for (let i = 0; i < g.length; i++) { const p = g[i], q = g[(i + 1) % g.length]; ch.wall(p[0], p[1], q[0], q[1], y, y0, h, col, seed, loods ? 5 : house ? 1 : 4); }
-        const fl = [], ho = [], base = ch.k, rc = lin(house ? 0x74726f : 0x8f9294); [pts, ...hol].forEach((g, k) => { if (k) ho.push(fl.length / 2); for (const p of g) { fl.push(p[0], p[1]); ch.v(p[0], y + h, p[1], 0, 1, 0, rc, 0, 0, X, Zz, seed, 9); } }); for (const q of earcut(fl, ho)) ch.i.push(base + q);
-        if (!house && !min && A > 180) { const n = 1 + seed % 3; for (let k = 0; k < n; k++) { const e = pts[(seed + k * 3) % pts.length], x = X + (e[0] - X) * .45, z = Zz + (e[1] - Zz) * .45; if (pip(poly[0], x / Q, z / Q)) ch.box(x, z, 1, 0, 1.2 + k * .5, 1.6, y + h, y + h + 1.6 + k * .4, lin(0x9ba0a3), 6); } }
-      }
-    }
-  });
+  const tanks = P.filter(p => p[0] === 13), tuin = []; let lijst;
+  if (huis) lijst = pak(huis); else { lijst = []; each('building', f => { const pr = f.properties; if (f.type !== 3 || pr.hide_3d) return; for (const poly of polys(f.loadGeometry())) { const [r, ...g] = poly.map(r => r.slice(0, -1).map(p => [p.x * Q, p.y * Q])); let x = 0, z = 0; for (const p of r) { x += p[0]; z += p[1]; } x /= r.length; z /= r.length; if (x < 0 || z < 0 || x >= TILE || z >= TILE) continue; lijst.push({ k: 0, lv: 0, pts: r, hol: g, h0: +pr.render_height || 5, min: +pr.render_min_height || 0 }); } }); }
+  if (tanks.length) lijst = lijst.filter(b => { const n = b.pts.length, x = b.pts.reduce((s, p) => s + p[0], 0) / n, z = b.pts.reduce((s, p) => s + p[1], 0) / n; return !tanks.some(t => Math.hypot(t[1] - x, t[2] - z) < 13); });
+  bouw(lijst, { H, dicht, obb, rnd, lin, chunks, rings, tuin, dorp: urban, zaad: (x, z) => 1 + Math.floor(rnd((tx % 97) * 4096 + x / Q + z / Q * 1.37) * 900), winkel: (x, z) => shops.some(q => pip(q, x / Q, z / Q)), indus: (x, z) => indus.some(q => pip(q, x / Q, z / Q)) });
 
   // ---- linten: berm, asfalt, markering ----
-  const casing = new Buf(), surf = new Buf(), rail = new Buf(), paint = new Buf(), sol = new Sol(), mark = { p: [], a: [], i: [], n: 0 }, lines = [], lamps = [], signs = [], props = [];
+  const casing = new Buf(), surf = new Buf(), rail = new Buf(), paint = new Buf(), sol = new Sol(), mark = { p: [], a: [], i: [], n: 0 }, lines = [], lamps = [], signs = [], props = []; for (const [x, z] of tuin) props.push(1, x, z, H(x, z), 0);
   const deg = new Map(); for (const w of near) if (w.rank > 1) w.N.forEach((n, i) => { const d = deg.get(n) || { n: 0, w: 0, r: 0, W: [] }; d.n += i && i < w.N.length - 1 ? 2 : 1; d.w = Math.max(d.w, w.W); d.r = Math.max(d.r, w.rank); d.W.push(w); if (w.round) d.rd = 1; deg.set(n, d); });
   const G = 1024, gc = TILE / G, bit = new Uint8Array(G * G); const own = ways.filter(w => w.own && w.rank !== -2); own.sort((a, b) => a.br - b.br || a.rank - b.rank);
   const inside = (x, z) => x >= 0 && z >= 0 && x <= TILE && z <= TILE;
@@ -393,5 +363,5 @@ const store = new Map(); let rij = Promise.resolve();
 onmessage = ({ data: q }) => { rij = rij.then(async () => {
   const { id, tx, ty } = q; try {
     if (q.img) { const d = store.get(id); if (!d) return postMessage({ id, img: 1, err: 'weg' }); const r = await beeld(tx, ty, d, q.z, q.foto); return postMessage({ id, img: 1, z: q.z, ...r }, [r.bm]); }
-    URL.t = q.url; const o = await build(tx, ty, q.pts, store, q.dem), tr = []; const walk = v => { if (ArrayBuffer.isView(v)) tr.push(v.buffer); else if (v && typeof v === 'object' && v !== o.lines && v !== o.names && v !== o.rings) Object.values(v).forEach(walk); }; walk(o); postMessage({ id, o }, tr);
+    URL.t = q.url; const o = await build(tx, ty, q.pts, store, q.dem, q.huis), tr = []; const walk = v => { if (ArrayBuffer.isView(v)) tr.push(v.buffer); else if (v && typeof v === 'object' && v !== o.lines && v !== o.names && v !== o.rings) Object.values(v).forEach(walk); }; walk(o); postMessage({ id, o }, tr);
   } catch (e) { postMessage({ id, img: q.img, err: String(e && e.stack || e) }); } }); };

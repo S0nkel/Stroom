@@ -6,7 +6,7 @@ import { makeCar, envTex, interieur, kleppen, platen } from './car.js';
 import * as St from './stof.js'; import { U, LIFT } from './stof.js';
 import * as Dg from './dingen.js';
 import { punten, parkings, extra } from './data.js'; import * as P from './parkeer.js';
-import * as Ho from './hoogte.js';
+import * as Ho from './hoogte.js'; import { huizen } from './huizen.js';
 import WORKER from 'worker:./tileworker.js';
 
 const LOOK = {
@@ -72,7 +72,7 @@ export class World {
     if (!this.url) return; const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE), want = [], tpl = this.url.replace('{z}', 14);
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) want.push({ k: (cx + a) + '/' + (cz + b), tx: cx + a, ty: cz + b, d: Math.hypot((cx + a + .5) * TILE - x, (cz + b + .5) * TILE - z) }); want.sort((a, b) => a.d - b.d);
     for (const [k, t] of this.tiles) if (Math.max(Math.abs(t.tx - cx), Math.abs(t.ty - cz)) > 1 && (Math.hypot((t.tx + .5) * TILE - x, (t.ty + .5) * TILE - z) > TILE * 2.1)) this.drop(k);
-    for (const w of want) if (!this.tiles.has(w.k)) { const wk = this.w.find(q => q.busy < 1); if (!wk) break; wk.busy++; this.tiles.set(w.k, { tx: w.tx, ty: w.ty, st: 'load', wk }); Ho.voor(w.tx, w.ty, w.tx * 64 - 16, w.ty * 64 - 16, 97).then(dem => wk.postMessage({ dem, id: w.k, url: tpl, tx: w.tx, ty: w.ty, pts: punten(w.tx, w.ty, 150).filter(p => p[0] < 10).concat(extra.tank.filter(q => Math.abs(q[0] / TILE - w.tx - .5) < .52 && Math.abs(q[1] / TILE - w.ty - .5) < .52).map(q => [13, q[0] - w.tx * TILE, q[1] - w.ty * TILE, 0])) })); }
+    for (const w of want) if (!this.tiles.has(w.k)) { const wk = this.w.find(q => q.busy < 1); if (!wk) break; wk.busy++; this.tiles.set(w.k, { tx: w.tx, ty: w.ty, st: 'load', wk }); Promise.all([Ho.voor(w.tx, w.ty, w.tx * 64 - 16, w.ty * 64 - 16, 97), huizen(w.tx, w.ty)]).then(([dem, huis]) => wk.postMessage({ dem, huis, id: w.k, url: tpl, tx: w.tx, ty: w.ty, pts: punten(w.tx, w.ty, 150).filter(p => p[0] < 10).concat(extra.tank.filter(q => Math.abs(q[0] / TILE - w.tx - .5) < .52 && Math.abs(q[1] / TILE - w.ty - .5) < .52).map(q => [13, q[0] - w.tx * TILE, q[1] - w.ty * TILE, 0])) })); }
     // luchtfoto's: eerst grof voor alles, daarna scherp onder de auto
     if (want.every(w => this.tiles.get(w.k)?.st === 'ok') || this.tiles.get(want[0].k)?.st === 'ok') for (const [i, w] of want.entries()) { const t = this.tiles.get(w.k); if (!t || t.st !== 'ok') continue; const z = this.foto ? (i === 0 ? this.foto : Math.min(this.foto, 16)) : 1; if ((t.z || 0) >= z || t.vraag || (t.mis || 0) > 3 || t.wk.busy > 0) continue; t.vraag = z; t.wk.busy++; t.wk.postMessage({ id: w.k, tx: t.tx, ty: t.ty, img: 1, z: z === 1 ? 16 : z, foto: z > 1 }); break; }
   }
